@@ -64,6 +64,9 @@ def test_site_without_private_patterns_still_checks_icons_and_media(repo):
 @pytest.mark.parametrize("name,data", [
     ("notes.txt", b"ID3payload"), ("notes.txt", b"%PDF-1.5"), ("notes.txt", b"PK\x03\x04archive"),
     ("draft.zip", b"plain"), ("draft.JPEG", b"plain"), ("notes.txt", b"x\xffy"),
+    ("notes.txt", b"P3\n2 1\n255\n0 0 0 255 255 255\n"),
+    ("app.css", b"body { background: url(data:" b"image/jpeg;base64,/9j/4AAQ) }"),   # split: this file is scanned too
+    ("notes.txt", b"Authorization: Bearer github_pat_" + b"A1" * 30),
 ])
 def test_signatures_and_extensions(repo, name, data):
     (repo / name).write_bytes(data)

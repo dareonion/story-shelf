@@ -123,8 +123,14 @@ def test_finish_then_replay(page, tones):
     wait_mark(page, "m.seconds === 0 && !m.finished")
     tap(page, "short.mp3")
     wait_mark(page, "m.finished")
-    page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+    page.evaluate("""() => {
+      Object.defineProperty(document, 'hidden', {configurable:true, value:true});
+      Object.defineProperty(document, 'visibilityState', {configurable:true, value:'hidden'});
+      document.dispatchEvent(new Event('visibilitychange'));
+    }""")
+    page.wait_for_timeout(300)                     # leaving saves: it must not overwrite "finished"
     assert page.evaluate("lastAudio.paused && lastAudio.ended")
+    assert page.evaluate(SNAPSHOT)["marks"][0]["finished"]
     page.reload()
     expect(page.locator(".story")).to_have_count(2)
     assert page.evaluate(SNAPSHOT)["marks"][0]["finished"]
@@ -222,8 +228,12 @@ def test_thirteenth_story_is_prepared_on_demand(page, tones, tmp_path):
     add(page, "#filtered", *paths)
     extra = row(page, "story-12.mp3").locator(".story")
     expect(extra).to_contain_text("Prepare")
+    before = set(page.evaluate("window.__pilot.preparedUrls()"))
     extra.click()
     expect(extra).not_to_contain_text("Prepare")
+    evicted = before - set(page.evaluate("window.__pilot.preparedUrls()"))
+    assert len(evicted) == 1                       # one story made room, and its URL was revoked
+    assert page.evaluate("url => fetch(url).then(() => 'open', () => 'revoked')", evicted.pop()) == "revoked"
     assert page.evaluate("window.lastAudio === undefined")
     expect(page.locator(".story", has_text="Prepare")).to_have_count(1)
     tap(page, "story-12.mp3")

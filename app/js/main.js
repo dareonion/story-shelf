@@ -174,6 +174,9 @@ async function init() {
   await storageReport();
 }
 
+// For the browser tests: which Blob URLs are prepared now.
+window.__pilot = {preparedUrls: () => [...player.prepared.values()].map(entry => entry.url)};
+
 // An async release read can outlast the initial pageshow.
 let headerReady = false;
 const earlyShows = [];

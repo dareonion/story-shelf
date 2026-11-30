@@ -40,7 +40,7 @@ PUBLIC_ADDRESS = r"(?<=<)(?-i:noreply@anthropic\.com>)"
 EMAIL = (rf"(?<![a-z0-9_.%+'-])(?!{PUBLIC_ADDRESS})[a-z0-9_.%+'-]+@(?!{PUBLIC_DOMAIN}(?![a-z0-9-]|\.[a-z0-9-]))"
          rf"(?:{LABEL}\.)+[a-z]{{2,}}\b")
 CREDENTIALS = [
-    r"AKIA[0-9A-Z]{16}", r"-----BEGIN [A-Z ]*PRIVATE KEY", r"gh[pousr]_[a-z0-9]{30,}",
+    r"AKIA[0-9A-Z]{16}", r"-----BEGIN [A-Z ]*PRIVATE KEY", r"gh[pousr]_[a-z0-9]{30,}", r"github_pat_[a-z0-9_]{40,}",
     r"sk-[a-z0-9]{20,}", r"AZURE_SPEECH_KEY\s*[=:]\s*\S{16,}",
     r"""(?:key|token|secret|password)["']?\s*[=:]\s*["']?[a-z0-9+/=_-]{24,}""", EMAIL,
 ]
@@ -124,11 +124,14 @@ def unexpected_binary(path, data, site):
     if (data.startswith((b"ID3", b"fLaC", b"OggS", b"RIFF", b"FORM", b"MThd", b"caff",
                          b"GIF87a", b"GIF89a", b"%PDF-", b"PK\x03\x04", b"PK\x05\x06", b"Rar!",
                          b"BZh", b"7z\xbc\xaf", b"!<arch>\n", b"070701", b"070702", b"070707"))
-            or data[4:8] == b"ftyp" or data[257:262] == b"ustar"):
+            or data[4:8] == b"ftyp" or data[257:262] == b"ustar"
+            or re.match(rb"P[1-7]\s", data)):          # Netpbm pictures, plain-text ones included
         return True
     try:
         text = data.decode("utf-8")
     except UnicodeDecodeError:
+        return True
+    if re.search(r"data:(?:image|audio|video)/", text, re.I):   # a picture or sound inside a text file
         return True
     if path.suffix.lower() == ".svg" or re.search(r"<svg(?:\s|>)", text, re.I):
         # The editable vector source of the app icon is kept in Git only.
