@@ -1,10 +1,10 @@
 import re
-import time
 from shutil import copyfile
 
 import pytest
 from playwright.sync_api import expect
 
+from bookmarks import SNAPSHOT, wait_mark
 from scripts.build_site import build
 
 
@@ -24,34 +24,6 @@ def tap(page, name):
     page.wait_for_function("window.firstPlayingTime != null && !lastAudio.paused && "
                            "lastAudio.currentTime > firstPlayingTime + .05")
     assert page.evaluate("window.playEvent") == "click"
-
-
-# Inspect committed records in the scoped database, independent of application state and its report.
-SNAPSHOT = """() => new Promise((resolve, reject) => {
-  const req = indexedDB.open('story-shelf:/story-shelf/');
-  req.onerror = () => reject(req.error);
-  req.onsuccess = () => {
-    const db = req.result;
-    const tx = db.transaction(['stories', 'positions', 'audio']);
-    const rows = tx.objectStore('stories').getAll();
-    const marks = tx.objectStore('positions').getAll();
-    const audio = tx.objectStore('audio').getAllKeys();
-    tx.oncomplete = () => { db.close(); resolve({stories: rows.result, marks: marks.result, audio: audio.result}); };
-  };
-})"""
-
-
-def wait_mark(page, predicate, timeout=10):
-    """Poll the committed positions until one matches. (wait_for_function doesn't await an async
-    predicate: the returned Promise counts as truthy at once.)"""
-    deadline = time.monotonic() + timeout
-    while True:
-        found = page.evaluate(f"async () => {{const s = await ({SNAPSHOT})(); "
-                              f"return s.marks.find(m => {predicate}) ?? null;}}")
-        if found:
-            return found
-        assert time.monotonic() < deadline, f"no saved position with {predicate}"
-        page.wait_for_timeout(100)
 
 
 def test_import_formats_refusal_atomic_abort_and_delete(page, tones):

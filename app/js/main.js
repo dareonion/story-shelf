@@ -1,191 +1,229 @@
-import {el, log, markTap, keep, read, initReport, settings, storageReport} from './report.js';
-import {library, addFile, deleteStory} from './storage.js';
+import {library} from './storage.js';
+import {read} from './preferences.js';
 import * as player from './player.js';
-import {registerUpdates} from './updates.js';
+import {icon, round} from './icons.js';
+import {showPicture} from './pictures.js';
+import {pageOf, pageHash, shelfPage, parseRoute} from './shelf.js';
+import {mountParent, parentWork} from './parent.js';
+import {registerShelfUpdates} from './updates.js';
 
+const root = document.getElementById('app');
+let screen;
+let shelfReady = false;
 let stories = [];
-let busy = true;
-let confirmId = null;
+let release = 'unavailable';
+let offline = 'Installing offline copy…';
+let storageError = '';
+const notifyStatus = () => document.dispatchEvent(new Event('installstatus'));
+let hides = 0;   // times the app has gone to the background: a story tapped before one never starts after it
+// The shelf closes the pilot: it opens again only from the parent area (not by Back then Forward).
+const lockPilot = () => { try { sessionStorage.removeItem('story-shelf:pilot'); } catch { /* none */ } };
+lockPilot();
 
-function button(label, onclick) {
-  const node = document.createElement('button');
-  node.textContent = label;
-  node.onclick = onclick;
-  return node;
+function go(hash, options = {}) {
+  history[options.replace ? 'replaceState' : 'pushState'](null, '', hash);
+  route(options);
 }
 
-function render() {
-  const list = el('stories');
-  list.replaceChildren();
-  el('empty').textContent = stories.length ? '' : 'No stories yet.';
-  el('imports').disabled = busy;
-  for (const story of stories) {
-    const row = document.createElement('li');
-    const ready = player.prepared.has(story.id);
-    const title = (ready ? '' : 'Prepare · ') + story.title;
-    const tile = button(title, () => {
-      markTap();
-      if (player.prepared.has(story.id)) player.play(story);
-      else exclusive(async () => {
-        log('Preparing on tap: ' + story.title);
-        await player.prepare(story);
-        result(story.title + ' is ready. Tap again to play.');
-      });
-    });
-    tile.className = 'story';
-    tile.disabled = busy;
-    const detail = document.createElement('small');
-    const seconds = Math.floor(story.duration);
-    detail.textContent = Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0') +
-      ' · ' + story.size.toLocaleString() + ' bytes · ' + story.format;
-    tile.append(detail);
-    const seed = button('Seed near end', () => { markTap(); player.seed(story); });
-    const remove = button('Delete', () => { confirmId = story.id; render(); });
-    seed.disabled = remove.disabled = busy;
-    row.append(tile, seed, remove);
-    if (confirmId === story.id) {
-      const yes = button('Confirm delete', () => exclusive(async () => {
-        if (player.activeId() === story.id) player.stop();
-        // Remove the row from interaction while queued bookmarks drain.
-        await player.writesDone(story.id);
-        await deleteStory(story.id);
-        player.forget(story.id);
-        player.positions.delete(story.id);
-        stories = stories.filter(item => item.id !== story.id);
-        confirmId = null;
-        result('Deleted ' + story.title);
-        await fillPrepared();
-        await storageReport();
-      }));
-      yes.disabled = busy;
-      row.append(yes, button('Cancel', () => { confirmId = null; render(); }));
-    }
-    list.append(row);
-  }
+function keepPrepared(ids) {
+  for (const id of player.prepared.keys()) if (!ids.has(id)) player.forget(id);
 }
 
-function result(message) {
-  el('result').textContent = message;
-  log(message);
-}
-
-let operation = Promise.resolve();
-function exclusive(action) {
-  if (busy) return;
-  busy = true;
-  render();
-  operation = action().catch(error => result(error.message)).finally(() => { busy = false; render(); });
-}
-
-async function fillPrepared() {
-  for (const story of stories) {
-    if (player.prepared.size === 12) break;
-    if (player.prepared.has(story.id)) continue;
-    try { await player.prepare(story); }
-    catch (error) { result(story.title + ': ' + error.message); }
-  }
-}
-
-function askPersistence() {
-  if (!navigator.storage?.persist || read('asked-persist', false)) return;
-  keep('asked-persist', true);
-  navigator.storage.persist().then(value => log('persist() ' + value), error => log('persist(): ' + error.message))
-    .then(storageReport);
-}
-
-async function importFiles(files, format, abortTest) {
-  const messages = [];
-  for (const file of files) {
-    try {
-      const {story, audit} = await addFile(file, format, abortTest);
-      if (story) {
-        stories.push(story);
-        await fillPrepared();
+function hold(gear, signal) {
+  let timer;
+  const cancel = () => clearTimeout(timer);
+  const start = () => {
+    cancel();
+    timer = setTimeout(() => {
+      if (!signal.aborted && !document.hidden && !root.inert) {
+        go('#/parent', {unlock: true, replace: true});
       }
-      messages.push(file.name + ': ' + (audit || 'added'));
-    } catch (error) {
-      messages.push(file.name + ': ' + error.message);
+    }, 3000);
+  };
+  gear.onpointerdown = event => {
+    if (!event.isPrimary || event.button !== 0) return;
+    event.preventDefault();
+    gear.setPointerCapture(event.pointerId);
+    start();
+  };
+  gear.onpointermove = event => {
+    const r = gear.getBoundingClientRect();
+    if (event.clientX < r.left || event.clientX > r.right ||
+        event.clientY < r.top || event.clientY > r.bottom) cancel();
+  };
+  for (const event of ['pointerup', 'pointercancel', 'lostpointercapture', 'blur', 'keyup']) {
+    gear.addEventListener(event, cancel);
+  }
+  gear.onkeydown = event => {
+    if (['Enter', ' '].includes(event.key)) {
+      event.preventDefault();
+      if (!event.repeat) start();
     }
-    log(messages.at(-1));
-    render();
-    el('result').textContent = messages.join(' · ');
-  }
-  await storageReport();
+  };
+  gear.oncontextmenu = event => event.preventDefault();
+  document.addEventListener('visibilitychange', cancel, {signal});
+  window.addEventListener('blur', cancel, {signal});
+  signal.addEventListener('abort', cancel, {once: true});
 }
 
-async function init() {
-  let release = 'unavailable';
+function child(name) {
+  const box = document.createElement('div');
+  box.className = 'child ' + name;
+  root.replaceChildren(box);
+  return box;
+}
+
+function showShelf(requested, signal) {
+  const {page, last, items} = shelfPage(stories, requested);
+  if (location.hash !== pageHash(page)) history.replaceState(null, '', pageHash(page));
+  keepPrepared(new Set(items.map(story => story.id)));
+  const box = child('shelf');
+  const grid = document.createElement('div');
+  grid.className = 'grid';
+  grid.style.setProperty('--cols', Math.min(items.length, 4));
+  grid.style.setProperty('--portrait-cols', Math.min(items.length, 3));
+  const nav = document.createElement('div');
+  nav.className = 'shelf-nav';
+  box.append(items.length ? grid : icon('empty-shelf'), nav);
+  if (page > 0) nav.append(round('prev', 'Previous page', () => go(pageHash(page - 1))));
+  if (page < last) nav.append(round('next', 'Next page', () => go(pageHash(page + 1))));
+  const gear = round('gear', 'Parents: press and hold');
+  gear.classList.add('corner');
+  hold(gear, signal);
+  nav.append(gear);
+  // Read large pilot ArrayBuffers one at a time, releasing each original before the next.
+  let preparation = Promise.resolve();
+  for (const story of items) {
+    const tile = document.createElement('button');
+    tile.className = 'tile art';
+    tile.setAttribute('aria-label', story.title);
+    tile.append(icon('book'));
+    tile.onclick = () => {
+      // Prepared: play() runs here, on the tap itself (Safari's gesture rule). Not yet prepared
+      // (just after a page turn): the story opens and starts once its audio is ready; if the
+      // browser wants a fresh tap for that, the big play button is waiting. No tap is lost.
+      if (player.prepared.has(story.id)) {
+        player.play(story);
+        go('#/story/' + story.id, {playing: story});
+      } else go('#/story/' + story.id, {playing: story, autostart: true});
+    };
+    grid.append(tile);
+    showPicture(tile, story.id, 'small', signal).catch(() => {});
+    preparation = preparation.then(async () => {
+      if (signal.aborted) return;
+      try {
+        await player.prepare(story, signal);
+      } catch (error) { storageError = error.message; }
+    });
+  }
+  shelfReady = true;
+  document.dispatchEvent(new Event('shelfready'));
+}
+
+function showStory(story, signal, {autostart = false} = {}) {
+  const hidesAtTap = hides;
+  keepPrepared(new Set([story.id]));
+  const box = child('story-screen');
+  const cover = document.createElement('div');
+  cover.className = 'cover art';
+  cover.append(icon('book'));
+  const nav = document.createElement('div');
+  nav.className = 'story-nav';
+  const home = round('home', 'Home', () => go(pageHash(pageOf(stories.findIndex(s => s.id === story.id)))));
+  const toggle = round('play', 'Play', () => {
+    if (player.activeId() === story.id) player.toggle();
+    else player.play(story);
+  });
+  toggle.classList.add('toggle');
+  const restart = round('restart', 'From the start', () => {
+    if (player.activeId() === story.id) player.restart();
+    else player.resetPosition(story.id);
+    controls();
+  });
+  function controls() {
+    const playing = player.isPlaying();
+    toggle.setAttribute('aria-label', playing ? 'Pause' : 'Play');
+    toggle.replaceChildren(icon(playing ? 'pause' : 'play'));
+    toggle.disabled = !player.prepared.has(story.id);
+    const mark = player.positions.get(story.id);
+    restart.disabled = player.activeId() ? !player.canRestart() : !(mark?.seconds || mark?.finished);
+  }
+  document.addEventListener('playerchange', controls, {signal});
+  nav.append(home, toggle, restart);
+  box.append(cover, nav);
+  controls();
+  showPicture(cover, story.id, 'large', signal).catch(() => {});
+  if (!player.prepared.has(story.id)) {
+    player.prepare(story, signal).then(() => {
+      if (autostart && !signal.aborted && player.prepared.has(story.id) &&
+          hides === hidesAtTap && !document.hidden) player.play(story);
+      controls();
+    }, error => { storageError = error.message; });
+  }
+}
+
+async function route({playing, unlock, autostart} = {}) {
+  screen?.abort();
+  screen = new AbortController();
+  const {signal} = screen;
+  shelfReady = false;
+  if (!playing) player.stop();
+  const target = parseRoute(location.hash);
+  if (target.screen === 'parent' && unlock) {
+    keepPrepared(new Set());
+    mountParent(root, {signal, done: () => go('#/', {replace: true}), info: () => ({release, offline, storageError})});
+    return;
+  }
+  if (playing) { showStory(playing, signal, {autostart}); return; }
+  // A history navigation or a restored URL never carries a play gesture or a parent unlock.
+  root.replaceChildren();
   try {
-    const response = await fetch('./release.json');
-    release = (await response.json()).id;
-  } catch { /* a partial first install still gets a diagnostic report */ }
-  el('release').textContent = 'Release ' + release;
-  initReport(release);
-  for (const id of ['format', 'variant', 'hidden-pause']) el(id).onchange = () => {
-    if (id === 'variant') player.changeVariant();
-    keep('settings', settings());
-    log('Settings ' + JSON.stringify(settings()));
-  };
-  let wasHidden = false;
-  document.addEventListener('visibilitychange', () => {
-    log('visibilitychange ' + document.visibilityState);
-    if (document.hidden) leaving();
-    else returned();
-  });
-  window.addEventListener('pagehide', () => { log('pagehide'); leaving(); });
-  for (const event of ['freeze', 'resume']) document.addEventListener(event, () => log(event));
-  window.addEventListener('pageshow', returned);
-  function returned() {
-    if (!wasHidden) return;
-    wasHidden = false;
-    log('Returned, still playing=' + player.isPlaying());
-    player.pause();
+    await parentWork;
+    await Promise.all([...player.positions.keys()].map(player.writesDone));
+    if (signal.aborted) return;
+    const [rows, positions] = await library();
+    if (signal.aborted) return;
+    stories = rows.sort((a, b) => a.order - b.order || a.id.localeCompare(b.id));
+    player.positions.clear();
+    for (const position of positions) player.positions.set(position.id, position);
+    storageError = '';
+  } catch (error) {
+    if (signal.aborted) return;
+    storageError = error.message;
+    stories = [];
   }
-  function leaving() {
-    wasHidden = true;
-    if (el('hidden-pause').checked) player.pause();
-    else player.checkpoint();
-  }
-  for (const [id, action] of [['toggle', player.toggle], ['restart', player.restart], ['where', player.where]]) {
-    el(id).onclick = () => { markTap(); action(); };
-  }
-  el('failed').onclick = () => el('failed-file').click();
-  for (const id of ['filtered', 'any-file', 'failed-file']) el(id).onchange = event => {
-    const files = [...event.target.files];
-    event.target.value = '';
-    if (!files.length || busy) return;
-    markTap();
-    askPersistence();
-    exclusive(() => importFiles(files, el('format').value, id === 'failed-file'));
-  };
-  registerUpdates(async () => {
-    await operation;
-    await Promise.all(stories.map(story => player.writesDone(story.id)));
-  }).catch(error => {
-    el('offline-status').textContent = 'Offline installation unavailable';
-    log('Worker registration failed: ' + error.message);
-  });
-  const [rows, bookmarks] = await library();
-  stories = rows.sort((a, b) => a.order - b.order || a.id.localeCompare(b.id));
-  for (const position of bookmarks) player.positions.set(position.id, position);
-  await fillPrepared();
-  busy = false;
-  render();
-  await storageReport();
+  const story = target.screen === 'story' && stories.find(s => s.id === target.id);
+  if (story) showStory(story, signal);
+  else showShelf(target.page || 0, signal);
 }
 
-// For the browser tests: which Blob URLs are prepared now.
-window.__pilot = {preparedUrls: () => [...player.prepared.values()].map(entry => entry.url)};
-
-// An async release read can outlast the initial pageshow.
-let headerReady = false;
-const earlyShows = [];
+player.changeVariant(read('settings', {}).variant);
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { hides++; player.pause(); }
+});
+window.addEventListener('pagehide', () => {
+  player.stop();
+  screen?.abort();
+  shelfReady = false;
+});
 window.addEventListener('pageshow', event => {
-  const message = 'pageshow persisted=' + event.persisted;
-  if (headerReady) log(message);
-  else earlyShows.push(message);
+  if (event.persisted) {
+    lockPilot();
+    player.changeVariant(read('settings', {}).variant);
+    route();
+  }
 });
-init().catch(error => result('Could not open the pilot: ' + error.message)).finally(() => {
-  headerReady = true;
-  earlyShows.forEach(message => log(message));
+window.addEventListener('hashchange', () => route());
+document.addEventListener('storyremoved', ({detail: id}) => {
+  const target = parseRoute(location.hash);
+  if (target.screen === 'shelf' || target.id === id) route();
 });
+route();
+fetch('./release.json').then(response => response.json()).then(data => {
+  release = data.id;
+  notifyStatus();
+}).catch(() => {});
+registerShelfUpdates({
+  onShelf: () => shelfReady && parseRoute(location.hash).screen === 'shelf',
+  offlineStatus: status => { offline = status; notifyStatus(); },
+}).catch(() => { offline = 'Offline installation unavailable'; notifyStatus(); });

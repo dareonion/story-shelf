@@ -53,3 +53,56 @@ export async function registerUpdates(beforeUpdate) {
   watch();
   check();
 }
+
+export async function registerShelfUpdates({onShelf, offlineStatus}) {
+  const workers = navigator.serviceWorker;
+  if (!workers) {
+    offlineStatus('Offline installation unavailable');
+    return;
+  }
+  let reg;
+  let controller = workers.controller;
+  let reloadPending = false;
+  let switching = false;
+  let timeout;
+  const app = document.getElementById('app');
+
+  function maybeTakeOver() {
+    if (document.hidden || !onShelf() || isPlaying()) return;
+    if (reloadPending) { location.reload(); return; }
+    if (!reg?.waiting || !workers.controller || switching) return;
+    switching = true;
+    app.inert = true;
+    reg.waiting.postMessage({type: 'SKIP_WAITING'});
+    timeout = setTimeout(() => { switching = false; app.inert = false; }, 4000);
+  }
+
+  workers.addEventListener('controllerchange', () => {
+    clearTimeout(timeout);
+    switching = false;
+    app.inert = false;
+    // Another open copy can accept the update. Reload here only on reaching the shelf.
+    reloadPending = Boolean(controller);
+    controller = workers.controller;
+    if (controller) offlineStatus('Ready offline');
+    maybeTakeOver();
+  });
+  document.addEventListener('shelfready', maybeTakeOver);
+  reg = await workers.register('./sw.js', {scope: './', updateViaCache: 'none'});
+  function watch() {
+    const candidate = reg.installing;
+    candidate?.addEventListener('statechange', () => {
+      if (candidate.state === 'installed') maybeTakeOver();
+      if (candidate.state === 'redundant' && !workers.controller) offlineStatus('Offline installation failed');
+    });
+    maybeTakeOver();
+  }
+  if (workers.controller) offlineStatus('Ready offline');
+  reg.addEventListener('updatefound', watch);
+  watch();
+  const check = () => reg.update().catch(() => {});
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) { maybeTakeOver(); check(); }
+  });
+  check();
+}

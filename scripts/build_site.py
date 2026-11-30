@@ -8,11 +8,12 @@ from tempfile import TemporaryDirectory
 ROOT = Path(__file__).resolve().parents[1]
 TEMPLATE = Path(__file__).with_name("sw_template.js")
 PUBLIC = {
-    "index.html", "app.css", "manifest.webmanifest",
-    "js/main.js", "js/player.js", "js/storage.js", "js/positions.js", "js/report.js", "js/updates.js",
+    "index.html", "pilot.html", "app.css", "shelf.css", "manifest.webmanifest",
+    "js/pilot.js", "js/main.js", "js/shelf.js", "js/preferences.js", "js/icons.js", "js/pictures.js", "js/parent.js",
+    "js/player.js", "js/storage.js", "js/positions.js", "js/report.js", "js/updates.js",
     "icons/apple-touch-icon.png", "icons/icon-192.png", "icons/icon-512.png",
 }
-TESTS = {"js/tests/positions.test.js"}
+TESTS = {"js/tests/positions.test.js", "js/tests/shelf.test.js"}
 OUTPUT = PUBLIC | {"LICENSE.txt", ".nojekyll", "sw.js", "release.json"}
 
 

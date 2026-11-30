@@ -1,15 +1,26 @@
 # Story Shelf
 
-Story Shelf plays stories saved on an iPad, including when the iPad is offline. This device pilot has a list of files and plain controls for an adult to test. The picture shelf comes after the iPad trials.
+Story Shelf gives a child a picture shelf of stories to play on an iPad, including offline. The audio and pictures stay on the iPad that added them.
 
-## Install and add your first story
+## Install and add stories
 
 1. Open [Story Shelf](https://dareonion.github.io/story-shelf/) in Safari. Tap **Share → Add to Home Screen**, then **Add**.
-2. Open Story Shelf from its new icon while online. Add your stories **inside the Home Screen app**. Safari has a separate library.
-3. Under **Add audio**, choose **Audio picker** to select one or more files. Try **All files** if the picker hides a file. You can use an episode saved from a podcast’s own website or feed, or audio you own. Downloads inside streaming services can’t be added.
-4. Tap a story’s name to listen. Keep your original files. Stories stay on this iPad, and iPadOS can clear storage when space runs low. The report includes filenames, device details and bookmarks. Use filenames you’re comfortable sharing.
+2. Open the new Home Screen icon while online. Hold the small gear in the corner for **three seconds** to open the parent area. Add stories here. A Safari tab has a separate library.
+3. Use **Audio and pictures** to choose several files together. Match each picture’s filename to its audio, for example `EP225 三隻小豬.m4a` and `EP225 三隻小豬.jpg`. Capitalization can differ. **All files** opens an unrestricted picker if Files hides something.
+4. Each playable audio file gets a tile. Its name becomes the title, and its picture is cropped to a square. Without a picture, the tile shows a book. Use **Rename**, **Change picture**, or **Remove** in the parent area. The shelf holds up to 48 stories in the order you add them.
+5. Check for **Ready offline**, then tap **Done**. Keep your original files because iPadOS may clear local storage when space is low.
+
+Use podcast episodes saved from the podcast’s own website or feed, or audio you own. Downloads inside streaming services can’t be added.
+
+## Listen from the shelf
+
+Tap a picture to hear that story. The round play/pause button sits under the large picture. The curved arrow starts it over and keeps a paused story paused. Home returns to the same shelf page. When there are more than twelve stories, the arrows turn the page.
+
+Leaving a story pauses it and saves the place. Its next tile tap resumes there. At the end, playback stops. Tap play to hear it again from the beginning. The app stays quiet when reopened. After a force-close, up to five seconds may need replaying.
 
 ## Try the pilot on an iPad
+
+Hold the gear and choose **Open the iPad pilot test page**. Its plain controls use the same library. The playback method selected there also applies to the child’s shelf, initially **B · Seek**. Open the pilot again from the parent area after each cold launch in the steps below. The report includes filenames, device details and bookmarks, so use filenames you’re comfortable sharing.
 
 1. Add a roughly 30-minute variable-bitrate MP3 and an AAC M4A. Try both pickers and note what Files lets you select. Add another copy with **Save new audio as → ArrayBuffer** to compare it with the default **Blob**.
 2. When the corner of the page says **Ready offline**, disconnect Wi-Fi and any cellular connection. Close the app completely and reopen it from its icon. Check that both stories appear and a single tap produces audible sound.

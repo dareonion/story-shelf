@@ -14,9 +14,15 @@ copyright line in `LICENSE`, which also ships in the offline app.
 
 ## Status
 
-Phase 1, the device pilot (`docs/plan.md`, "Phase 1"): plain controls that settle on a real iPad
-what headless Chromium can't (one-tap playback of large stored files, resume, lock and background,
-the file picker, storage). The full shelf follows once the pilot passes.
+The child’s picture shelf, story screen and parent library are implemented ahead of the real-iPad
+trial (the owner asked for them on 2026-11-29, before the pilot had run). The device pilot is
+available at `pilot.html`, opened only from the parent area. It shares the library and sets the
+playback method (initially seek). Large-file resume, lock and background behaviour, the Files
+pickers and storage survival still need the device checks in README.md.
+
+Known gap until the pilot settles it: a tile tapped before its audio is ready (just after a page
+turn) opens the story and starts it once ready; Safari may refuse a play() that late, and then the
+child taps the big play button.
 
 ## Calm rules (every screen the child sees is checked against these)
 
@@ -51,7 +57,8 @@ beforehand and it runs `uv run --frozen --offline …`).
 
 ## Layout
 
-- `app/` contains the adult pilot, its manifest and the three app icons. ES modules under `app/js/` handle importing, playback, bookmarks, reporting and updates. Node tests live in `app/js/tests/`.
+- `app/index.html`, `app/shelf.css` and `app/js/main.js` provide the picture shelf and story screen. `app/js/parent.js` manages the parent library. The adult pilot uses `app/pilot.html` and `app/js/pilot.js`.
+- Both pages share the scoped version 2 database, player, preferences and offline release. Picture processing and page/route helpers live in `app/js/pictures.js` and `app/js/shelf.js`. Node tests live in `app/js/tests/`.
 - `scripts/build_site.py` packages the public files and stamps `scripts/sw_template.js`. Serve the resulting `_site/` directory to try the offline app.
 - `scripts/privacy_check.*` scan publication inputs. The owner’s ignored `.privacy-patterns` supplies private regexes. The public Pages site check still verifies binaries, icon hashes and credentials when that file is absent.
 - `tests/` contains the release, privacy and Chromium tests. Test audio and browser profiles live in temporary directories.
@@ -60,6 +67,6 @@ beforehand and it runs `uv run --frozen --offline …`).
 ## Commands
 
 - Install dependencies with `uv sync --frozen` and `uv run playwright install chromium`. Browser and privacy tests also use ffmpeg and ripgrep.
-- Run `node --test 'app/js/**/*.test.js'` and `uv run --frozen --offline pytest`.
+- Run `node --test 'app/js/**/*.test.js'` for the pure modules and `uv run --frozen --offline pytest` for release, privacy, shelf and pilot tests. The browser tests serve both pages under `/story-shelf/` and need loopback. Run only the non-browser checks with `uv run --frozen --offline pytest tests/test_release.py tests/test_privacy.py`.
 - Build with `uv run --frozen --offline python scripts/build_site.py`. To try locally, run `python3 -m http.server --directory _site` and open localhost.
 - In the owner's publishing clone, enable the pre-push hook with `git config core.hooksPath .githooks`. Run `scripts/privacy_check.sh` for the index and working tree, `scripts/privacy_check.sh HEAD` for reachable history, and `scripts/privacy_check.sh --site _site` for the built site.

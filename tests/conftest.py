@@ -56,7 +56,7 @@ def server(tmp_path):
 
 
 @pytest.fixture
-def page(server, tmp_path):
+def browser_page(tmp_path):
     with sync_playwright() as p:
         ctx = p.chromium.launch_persistent_context(
             str(tmp_path / "profile"), viewport={"width": 1180, "height": 820}, has_touch=True,
@@ -67,6 +67,7 @@ def page(server, tmp_path):
           const play = HTMLMediaElement.prototype.play;
           HTMLMediaElement.prototype.play = function() {
             window.lastAudio = this;
+            window.playFromShelf = !!document.querySelector('.shelf');
             window.playEvent = window.event?.type;
             window.firstPlayingTime = null;
             this.addEventListener('playing', () => { window.firstPlayingTime = this.currentTime; }, {once:true});
@@ -76,10 +77,22 @@ def page(server, tmp_path):
         pg = ctx.pages[0]
         errors = []
         pg.on("pageerror", lambda error: errors.append(str(error)))
-        pg.goto(server["url"])
-        pg.locator("#filtered:enabled").wait_for()
         try:
             yield pg
         finally:
             ctx.close()
             assert not errors, errors
+
+@pytest.fixture
+def page(browser_page, server):
+    browser_page.add_init_script("try { sessionStorage.setItem('story-shelf:pilot', '1'); } catch {}")
+    browser_page.goto(server["url"] + "pilot.html")
+    browser_page.locator("#filtered:enabled").wait_for()
+    return browser_page
+
+
+@pytest.fixture
+def shelf(browser_page, server):
+    browser_page.goto(server["url"])
+    browser_page.locator(".shelf").wait_for()
+    return browser_page

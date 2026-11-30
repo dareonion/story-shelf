@@ -1,6 +1,8 @@
 import {resumePosition, playbackUrl, nearEnd, positionQueue} from './positions.js';
-import {storedAudio, writePosition} from './storage.js';
-import {el, log} from './report.js';
+import {deleteStory, scopePath, storedAudio, writePosition} from './storage.js';
+let variant = 'seek';
+let log = () => {};
+export function setLogger(logger) { log = logger; }
 
 export const positions = new Map();
 export const prepared = new Map();
@@ -17,8 +19,22 @@ function save(id, position) {
   return queue.save(id, position);
 }
 
+function finish(session) {
+  if (session.finished || !session.audio.ended) return;
+  session.finished = true;
+  session.finishing = true;
+  clearInterval(timer);
+  save(session.story.id, {seconds: session.audio.currentTime, finished: true}).then(() => {
+    session.finishing = false;
+    if (active === session) controls();
+  });
+  session.note('ended currentTime=' + session.audio.currentTime);
+}
+
 export function checkpoint() {
-  if (!active || !active.started || active.finished || active.audio.ended) return;
+  if (!active) return;
+  if (active.audio.ended) { finish(active); return; }
+  if (!active.started || active.finished) return;
   save(active.story.id, {seconds: active.audio.currentTime, finished: false});
 }
 
@@ -31,11 +47,12 @@ export function pause() {
 }
 
 function controls() {
-  el('toggle').disabled = !active;
-  el('toggle').textContent = isPlaying() ? 'Pause' : 'Play';
-  el('restart').disabled = !active || !(active.audio.currentTime > 0 || active.finished);
-  el('where').disabled = !active;
+  if (active?.finishing) return;
   document.dispatchEvent(new Event('playerchange'));
+}
+
+export function canRestart() {
+  return Boolean(active && (active.audio.currentTime > 0 || active.finished));
 }
 
 export function stop() {
@@ -47,7 +64,6 @@ export function stop() {
   active.listeners.abort();
   if (active.audio === shared) unload(shared);
   active = null;
-  el('selection').textContent = 'Choose a story to play.';
   controls();
 }
 
@@ -58,7 +74,7 @@ function unload(audio) {
 }
 
 function configure(entry) {
-  if (el('variant').value === 'prepared' && !entry.audio) {
+  if (variant === 'prepared' && !entry.audio) {
     const audio = new Audio();
     entry.audio = audio;
     audio.preload = 'auto';
@@ -74,13 +90,14 @@ function configure(entry) {
     };
     audio.src = entry.url;
     audio.load();
-  } else if (el('variant').value !== 'prepared' && entry.audio) {
+  } else if (variant !== 'prepared' && entry.audio) {
     unload(entry.audio);
     entry.audio = null;
   }
 }
 
-export function changeVariant() {
+export function changeVariant(value) {
+  variant = ['prepared', 'fragment'].includes(value) ? value : 'seek';
   stop();
   for (const entry of prepared.values()) configure(entry);
 }
@@ -94,9 +111,32 @@ export function forget(id) {
   prepared.delete(id);
 }
 
-export async function prepare(story) {
+// A parent can have the pilot and shelf open in separate windows on the same library.
+const changes = typeof BroadcastChannel === 'function' ? new BroadcastChannel('story-shelf:' + scopePath) : null;
+changes?.addEventListener('message', ({data}) => {
+  if (data?.type === 'removing' && activeId() === data.id) stop();
+  if (data?.type === 'removed') {
+    forget(data.id);
+    positions.delete(data.id);
+    document.dispatchEvent(new CustomEvent('storyremoved', {detail: data.id}));
+  }
+});
+
+export async function removeStory(id) {
+  if (activeId() === id) stop();
+  changes?.postMessage({type: 'removing', id});
+  await writesDone(id);
+  await deleteStory(id);
+  forget(id);
+  positions.delete(id);
+  changes?.postMessage({type: 'removed', id});
+}
+
+export async function prepare(story, signal) {
   if (prepared.has(story.id)) return;
+  if (window.__testPrepareDelay) await new Promise(resolve => setTimeout(resolve, window.__testPrepareDelay));
   const data = await storedAudio(story.id);
+  if (signal?.aborted || prepared.has(story.id)) return;
   const blob = data instanceof Blob ? data : new Blob([data], {type: story.type});
   if (prepared.size === 12) {
     const oldestInactive = [...prepared.keys()].find(id => id !== activeId());
@@ -120,7 +160,6 @@ export function seed(story) {
 export function play(story) {
   const tapped = performance.now();
   stop();
-  const variant = el('variant').value;
   const entry = prepared.get(story.id);
   const intended = resumePosition(positions.get(story.id));
   const audio = entry.audio || shared;
@@ -146,14 +185,7 @@ export function play(story) {
     note('pause currentTime=' + audio.currentTime);
     controls();
   });
-  on('ended', () => {
-    if (!audio.ended || session.finished) return;
-    session.finished = true;
-    clearInterval(timer);
-    save(story.id, {seconds: audio.currentTime, finished: true});
-    note('ended currentTime=' + audio.currentTime);
-    controls();
-  });
+  on('ended', () => finish(session));
   on('error', () => {
     clearInterval(timer);
     note('media error code=' + audio.error?.code);
@@ -162,7 +194,10 @@ export function play(story) {
   on('stalled', () => note('stalled'));
   on('waiting', () => { clearInterval(timer); note('waiting'); });
   on('timeupdate', () => {
-    if (el('restart').disabled && audio.currentTime > 0) controls();
+    if (!session.advanced && audio.currentTime > 0) {
+      session.advanced = true;
+      controls();
+    }
   });
 
   if (variant === 'seek') on('loadedmetadata', () => { audio.currentTime = intended; });
@@ -175,20 +210,26 @@ export function play(story) {
     note('play() rejected ' + error.name);
     if (active === session) controls();
   });
-  el('selection').textContent = story.title;
   controls();
 }
 
 export function toggle() {
-  if (!active) return;
+  if (!active || active.finishing) return;
   if (isPlaying()) pause();
   else play(active.story);
+}
+
+export function resetPosition(id) {
+  save(id, {seconds: 0, finished: false});
+  const audio = prepared.get(id)?.audio;
+  if (audio?.readyState >= 1) audio.currentTime = 0;
 }
 
 export function restart() {
   if (!active) return;
   active.audio.currentTime = 0;
   active.finished = false;
+  active.advanced = false;
   save(active.story.id, {seconds: 0, finished: false});
   log('From the start, paused=' + active.audio.paused);
   controls();

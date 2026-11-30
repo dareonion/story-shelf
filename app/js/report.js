@@ -1,15 +1,5 @@
-import {scopePath} from './storage.js';
-
+import {read, keep} from './preferences.js';
 export const el = id => document.getElementById(id);
-const prefix = 'story-shelf:' + scopePath + ':';
-export function read(key, fallback) {
-  try { return JSON.parse(localStorage.getItem(prefix + key)) ?? fallback; }
-  catch { return fallback; }
-}
-export function keep(key, value) {
-  try { localStorage.setItem(prefix + key, JSON.stringify(value)); } catch { /* report still works in memory */ }
-}
-
 let lines = read('report', []);
 if (!Array.isArray(lines)) lines = [];
 let tap = null;
