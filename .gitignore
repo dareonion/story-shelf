@@ -1,0 +1,8 @@
+.venv/
+__pycache__/
+.pytest_cache/
+_site/
+node_modules/
+# private: the owner's notes and the privacy check's patterns never go in git
+PRIVATE.md
+.privacy-patterns

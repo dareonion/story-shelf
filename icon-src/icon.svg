@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" fill="#f6f1e7"/>
+  <!-- three books standing on a shelf, the last leaning: terracotta, sage, dusty blue -->
+  <rect x="112" y="150" width="78" height="232" rx="10" fill="#c98b6b"/>
+  <rect x="126" y="186" width="50" height="10" rx="5" fill="#f6f1e7" opacity="0.7"/>
+  <rect x="202" y="118" width="86" height="264" rx="10" fill="#7f9f7b"/>
+  <rect x="217" y="156" width="56" height="10" rx="5" fill="#f6f1e7" opacity="0.7"/>
+  <g transform="translate(342 382) rotate(-14) translate(-342 -382)">
+    <rect x="342" y="168" width="78" height="214" rx="10" fill="#6f8fad"/>
+    <rect x="356" y="204" width="50" height="10" rx="5" fill="#f6f1e7" opacity="0.7"/>
+  </g>
+  <rect x="84" y="382" width="344" height="22" rx="11" fill="#8a7f72"/>
+</svg>
