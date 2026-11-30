@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Story Shelf">
+  <meta name="theme-color" content="#f6f1e7">
+  <title>Story Shelf · Device pilot</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="app.css">
+  <script type="module" src="js/main.js"></script>
+</head>
+<body>
+<main>
+  <header><h1>Story Shelf</h1><small><span id="release"></span><br><span id="offline-status">Installing offline copy…</span></small></header>
+  <p class="install"><strong>Add stories in the Home Screen app.</strong> In Safari, tap Share → Add to Home Screen, then open Story Shelf from its icon. A Safari tab has separate storage.</p>
+  <div id="update" hidden>A new version is ready. <button id="apply">Update and reload</button></div>
+  <section aria-labelledby="stories-heading">
+    <h2 id="stories-heading">Stories</h2>
+    <ul id="stories"></ul><p id="empty">Opening your library…</p>
+  </section>
+  <section aria-labelledby="player-heading">
+    <h2 id="player-heading">Player</h2><p id="selection">Choose a story to play.</p>
+    <div class="controls"><button id="toggle" disabled>Play</button><button id="restart" disabled>From the start</button><button id="where" disabled>Where is it?</button></div>
+  </section>
+  <section aria-labelledby="import-heading">
+    <h2 id="import-heading">Add audio</h2>
+    <p>Keep the original files. Stories stay on this iPad and iPadOS may clear them if space is low.</p>
+    <fieldset id="imports" disabled>
+      <label>Audio picker <input id="filtered" type="file" accept=".mp3,.m4a,audio/*" multiple></label>
+      <label>All files <input id="any-file" type="file" multiple></label>
+      <label>Save new audio as <select id="format"><option>Blob</option><option>ArrayBuffer</option></select></label>
+      <button id="failed">Test a failed save…</button><input id="failed-file" type="file" hidden>
+    </fieldset>
+    <p id="result" role="status"></p><p id="storage"></p>
+  </section>
+  <section aria-labelledby="settings-heading"><h2 id="settings-heading">Playback settings</h2>
+    <label>Playback variant <select id="variant"><option value="fragment">A · Fragment</option><option value="seek">B · Seek</option><option value="prepared">C · Prepared</option></select></label>
+    <label><input id="hidden-pause" type="checkbox" checked> Pause when hidden</label>
+  </section>
+  <section aria-labelledby="report-heading"><h2 id="report-heading">Device report</h2>
+    <textarea id="report" aria-label="Device report" readonly spellcheck="false"></textarea>
+    <button id="copy">Copy report</button> <button id="clear">Clear</button> <span id="copy-status" role="status"></span>
+  </section>
+</main>
+</body></html>

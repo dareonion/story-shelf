@@ -48,3 +48,18 @@ Claude orchestrates and owns anything that needs looking: screenshots, interacti
 against the calm rules. Codex drafts self-contained parts and reviews every non-mechanical diff, in
 its own `git worktree` (one writer per tree; its sandbox has no network, so its copy gets `uv sync`
 beforehand and it runs `uv run --frozen --offline …`).
+
+## Layout
+
+- `app/` contains the adult pilot, its manifest and the three app icons. ES modules under `app/js/` handle importing, playback, bookmarks, reporting and updates. Node tests live in `app/js/tests/`.
+- `scripts/build_site.py` packages the public files and stamps `scripts/sw_template.js`. Serve the resulting `_site/` directory to try the offline app.
+- `scripts/privacy_check.*` scan publication inputs. The owner’s ignored `.privacy-patterns` supplies private regexes. The public Pages site check still verifies binaries, icon hashes and credentials when that file is absent.
+- `tests/` contains the release, privacy and Chromium tests. Test audio and browser profiles live in temporary directories.
+- `README.md` has the installation and iPad trial steps. `.github/workflows/pages.yml` tests, builds and deploys the public artifact.
+
+## Commands
+
+- Install dependencies with `uv sync --frozen` and `uv run playwright install chromium`. Browser and privacy tests also use ffmpeg and ripgrep.
+- Run `node --test 'app/js/**/*.test.js'` and `uv run --frozen --offline pytest`.
+- Build with `uv run --frozen --offline python scripts/build_site.py`. To try locally, run `python3 -m http.server --directory _site` and open localhost.
+- In the owner's publishing clone, enable the pre-push hook with `git config core.hooksPath .githooks`. Run `scripts/privacy_check.sh` for the index and working tree, `scripts/privacy_check.sh HEAD` for reachable history, and `scripts/privacy_check.sh --site _site` for the built site.

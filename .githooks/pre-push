@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+set -euo pipefail
+scripts/privacy_check.sh
+while read -r local_ref oid remote_ref remote_oid; do
+  [[ "$oid" =~ ^0+$ ]] || scripts/privacy_check.sh "$oid"
+done
